@@ -6,7 +6,10 @@ decision register. Commands marked **Mac** run on the Mac (gcloud logged in, pro
 **GW** on the gateway (`gcloud compute ssh hp2-gateway --zone us-west1-b --tunnel-through-iap`),
 **V** on the victim.
 
-Never boot or attach an evidence snapshot (H2-12). Every rebuild rotates the WireGuard and Wazuh keys.
+Never boot or attach an evidence snapshot (H2-12). Every rebuild gives the victim a new WireGuard key
+and a new Wazuh agent key, and removes the old peer and agent (H2-11). The setup scripts used for the
+first build are in the gateway user's home: `wg-setup.sh` (WireGuard, both sides), `gw-wazuh-manager.sh`,
+`gw-archives.sh`, and `hp2/` (the Sentinel uploader).
 
 ## 0. Before you start
 
@@ -18,9 +21,10 @@ Never boot or attach an evidence snapshot (H2-12). Every rebuild rotates the Wir
 ```sh
 # GW
 sudo /var/ossec/bin/manage_agents -r 001                      # old web01 agent
-sudo sh -c 'umask 077; wg genkey > /etc/wireguard/private.key' # new gateway key
-sudo wg pubkey < /etc/wireguard/private.key                    # -> gateway public key, used in step 4
-# /etc/wireguard/wg0.conf: delete the old [Peer] block (the new one is added in step 4)
+sudo wg set wg0 peer <old victim public key> remove            # `sudo wg show` lists it
+# /etc/wireguard/wg0.conf: delete the old [Peer] block (the new one is added in step 4).
+# The gateway keeps its own key: ~/wg-setup.sh refuses to overwrite it. Only the rebuilt victim gets a
+# new key pair (H2-11). Gateway public key: sudo cat /etc/wireguard/public.key
 ssh-keygen -R 10.99.0.2                                        # old victim host key
 # copy hp2/wazuh/local_rules.xml and local_decoder.xml from this repo to
 # /var/ossec/etc/rules/ and /var/ossec/etc/decoders/ (owner wazuh:wazuh, mode 660), then:
