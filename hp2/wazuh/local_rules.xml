@@ -70,3 +70,18 @@
     <group>honeypot2_bait_login,</group>
   </rule>
 </group>
+
+<!-- Added after INC-002: lateral movement attempts. The victim's tripwire (100201) logs a blocked connection
+     to an internal 10.x address. ignore="900": at most one alert per 15 minutes; the rest stay 100201. -->
+<group name="honeypot2,">
+  <rule id="100202" level="12" ignore="900">
+    <if_sid>100201</if_sid>
+    <match>DST=10.</match>
+    <description>Honeypot2: Victim tried to reach the internal network (lateral movement, blocked on Victim)</description>
+    <mitre>
+      <id>T1046</id>
+      <id>T1021.004</id>
+    </mitre>
+    <group>honeypot2_tripwire,honeypot2_lateral,attack,</group>
+  </rule>
+</group>

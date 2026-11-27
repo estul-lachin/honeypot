@@ -19,12 +19,13 @@ update this copy.
 |---|---|---|---|---|
 | 100200 | 12 | The victim probing the gateway through the tunnel (nftables log prefix `VICTIM-`). Triggers isolation. | T1046 | Test at deployment |
 | 100201 | 6 | A victim outbound connection dropped by the host nftables tripwire (prefix `HP2-OUT-DROP`) | | Real attack traffic (INC-001) |
+| 100202 | 12 | A tripwire drop (100201) to an internal 10.x address: lateral movement. At most one alert per 15 minutes | T1046, T1021.004 | `wazuh-logtest` on a real scan line from INC-002. Not yet seen end to end in Sentinel: tested in the rebuilt victim's acceptance check |
 | 100210 | 13 | `admin` logs in with `Accepted password` or `Accepted keyboard-interactive`, with or without failures first (`if_sid` 5715) | T1078, T1110.001 | `wazuh-logtest`: both log formats. The first version matched only `Accepted password` and missed the real attack, which used keyboard-interactive. |
 | 100211 | 12 | Any add, change or delete under `/var/spool/cron` or `/etc/cron*` (`if_sid` 550/553/554) | T1053.003 | Fired on the attacker's cron writes at 02:41 and 02:43 UTC; self-test with `touch`/`rm` |
 | 100212 | 12 | Any file change under `/home/admin/` (FIM with whodata, so the alert names the process and user) | T1105 | Self-test with `touch`/`rm` |
 | 100213 | 13 | `admin` logs in with `Accepted publickey`: the attacker's planted key being used | T1098.004, T1078 | `wazuh-logtest` on the real log line: 118[.]36[.]203[.]94 logged in with the key 17 seconds after writing it |
 
-Rules 100210-100213 were added during INC-001 to close the gaps it exposed (see the report's
+Rule 100202 was added during [INC-002](https://uig.me/writing/inc-002/), after a scan inside the victim went unalerted. Rules 100210-100213 were added during INC-001 to close the gaps it exposed (see the report's
 *Detection improvements*). Rule 40112, which caught the intrusion, fires only when failures come before a
 success. An attacker who already has the password produces only rule 5715 at level 3.
 
