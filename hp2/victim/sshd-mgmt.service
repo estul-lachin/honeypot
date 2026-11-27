@@ -5,6 +5,8 @@ After=wg-quick@wg0.service network-online.target
 Requires=wg-quick@wg0.service
 
 [Service]
+# keep open sessions when the service restarts (as Debian's ssh.service does)
+KillMode=process
 ExecStartPre=/usr/sbin/sshd -t -f /etc/ssh/sshd_config_mgmt
 ExecStart=/usr/sbin/sshd -D -f /etc/ssh/sshd_config_mgmt
 ExecReload=/bin/kill -HUP $MAINPID

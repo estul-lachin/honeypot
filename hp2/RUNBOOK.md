@@ -160,7 +160,10 @@ sudo systemctl stop hp2-nft-rollback.timer   # started with: systemd-run --unit 
 # GW
 ssh victim 'sudo systemctl is-active wg-quick@wg0 sshd-mgmt redis-server redis-wiretap wazuh-agent auditd'
 # V (through ssh victim): the default sshd is no longer needed
-sudo rm /etc/ssh/sshd_config.d/hp2-build.conf && sudo systemctl disable --now ssh.service ssh.socket
+sudo rm /etc/ssh/sshd_config.d/hp2-build.conf && sudo systemctl mask --now ssh.service ssh.socket
+sudo systemctl restart sshd-mgmt   # stopping ssh.service deletes /run/sshd, which sshd-mgmt also needs
+# MASK, not disable: when OS Login metadata changes, google-guest-agent rewrites sshd_config and starts
+# ssh.service again (seen 2026-11-27 19:42). Masked, it cannot.
 # Mac: turn off OS Login on the victim (H2-06)
 gcloud compute instances add-metadata web01 --zone us-west1-b --metadata enable-oslogin=FALSE
 ```
