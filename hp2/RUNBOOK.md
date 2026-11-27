@@ -60,12 +60,15 @@ Its public SSH rule (`hp2-victim-ssh-public`, the old bait) is deleted in step 1
 ```sh
 # V
 sudo apt-get update && sudo DEBIAN_FRONTEND=noninteractive apt-get -y full-upgrade
-sudo apt-get -y purge 'exim4*'                                  # H2-20
+sudo apt-get -y purge 'exim4*' google-cloud-cli                 # H2-20; gcloud is not needed (no service account)
 sudo apt-get -y install nftables wireguard-tools auditd redis-server
 sudo fallocate -l 1G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile \
   && sudo swapon /swapfile && echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab   # H2-36
+sudo sed -i 's/^#\?LLMNR=.*/LLMNR=no/' /etc/systemd/resolved.conf && sudo systemctl restart systemd-resolved  # no :5355
 sudo apt-get clean
 ```
+
+The full-upgrade takes about 15 minutes on e2-micro (google-cloud-cli's post-install is the slow part).
 
 ## 4. Victim: WireGuard and the management channel (H2-06)
 
@@ -77,6 +80,8 @@ sudo wg pubkey < /etc/wireguard/private.key                    # -> victim publi
 sudo systemctl enable --now wg-quick@wg0
 sudo useradd -m -s /bin/bash hp2admin                           # no password
 echo 'hp2admin ALL=(ALL) NOPASSWD:ALL' | sudo tee /etc/sudoers.d/hp2admin && sudo chmod 440 /etc/sudoers.d/hp2admin
+# the default sshd listens on 0.0.0.0:22 and would take 10.99.0.2:22: move it to the VPC address for the build
+printf 'ListenAddress 10.20.0.20\n' | sudo tee /etc/ssh/sshd_config.d/hp2-build.conf && sudo systemctl restart ssh
 sudo install -d -m 755 /etc/ssh/mgmt_authorized_keys
 # put the gateway's ~/.ssh/victim_mgmt.pub in /etc/ssh/mgmt_authorized_keys/hp2admin (mode 644)
 # /etc/ssh/sshd_config_mgmt and /etc/systemd/system/sshd-mgmt.service from hp2/victim/
@@ -87,7 +92,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now sshd-mgmt
 # GW: add the victim as the WireGuard peer, then test
 sudo wg set wg0 peer <victim public key> allowed-ips 10.99.0.2/32   # and add the same [Peer] to wg0.conf
 sudo systemctl restart wg-quick@wg0 && sudo wg show
-ping -c2 10.99.0.2 && ssh victim true
+ping -c2 10.99.0.2                                             # before step 7 only: later the victim drops ICMP to the gateway
+ssh-keygen -R 10.99.0.2; ssh victim true                       # the key has a passphrase (H2-06): you type it
 ```
 
 ## 5. Victim: Redis (H2-31, H2-32)
@@ -97,20 +103,23 @@ ping -c2 10.99.0.2 && ssh victim true
 sudo sed -i -e 's/^bind .*/bind 0.0.0.0/' -e 's/^protected-mode .*/protected-mode no/' \
   -e 's/^# *save ""/save ""/' -e '/^save [0-9]/d' \
   -e 's/^# *maxmemory <bytes>/maxmemory 64mb/' -e 's/^# *maxmemory-policy .*/maxmemory-policy allkeys-lru/' \
-  -e 's/^enable-module-command .*/enable-module-command yes/' /etc/redis/redis.conf
+  -e 's/^# *enable-module-command .*/enable-module-command yes/' /etc/redis/redis.conf
 grep -E '^(bind|protected-mode|save|maxmemory|enable-module-command)' /etc/redis/redis.conf  # = hp2/victim/redis-hp2.conf
 sudo systemctl restart redis-server
-# command log (H2-34)
+# command log (H2-34): redis-wiretap, not redis-cli MONITOR, which hides admin commands (CONFIG, SLAVEOF, MODULE)
 sudo useradd -r -s /usr/sbin/nologin hp2mon
 sudo install -d -o hp2mon -g hp2mon -m 750 /var/log/redis-monitor
-# /etc/systemd/system/redis-monitor.service and /etc/logrotate.d/redis-monitor from hp2/victim/
-sudo systemctl daemon-reload && sudo systemctl enable --now redis-monitor
-redis-cli PING && tail -1 /var/log/redis-monitor/monitor.log   # a "PING" line
+sudo install -d -m 755 /opt/hp2 && sudo install -m 755 redis-wiretap.py /opt/hp2/
+# /etc/systemd/system/redis-wiretap.service and /etc/logrotate.d/redis-monitor from hp2/victim/
+sudo systemctl daemon-reload && sudo systemctl enable --now redis-wiretap
+redis-cli -h 10.20.0.20 CONFIG GET dir && sudo tail -1 /var/log/redis-monitor/monitor.log  # a "CONFIG" "GET" line
+# (the wiretap reads TCP: redis-cli without -h uses 127.0.0.1, which it also sees through loopback)
 ```
 
-Debian's `redis-server.service` is sandboxed (`ProtectSystem=strict`), and Redis runs as `redis` without a
-login shell: a `CONFIG SET dir` to cron or `.ssh` paths fails on write. That is the realistic Debian
-default and is kept (H2-32); the attempt is still logged (rules 100220-100221).
+Redis 7 refuses `CONFIG SET dir` and `dbfilename` (`enable-protected-configs no`, "can't set protected
+config"); behind that, Debian's `redis-server.service` is sandboxed (`ProtectSystem=strict`) and Redis runs
+as `redis` without a login shell. Both are the realistic Debian default and are kept (H2-32); the attempt
+is still logged (rules 100220-100221).
 
 ## 6. Victim: Wazuh agent (H2-04, H2-15)
 
@@ -128,8 +137,9 @@ sudo apt-mark hold wazuh-agent && sudo rm /etc/apt/sources.list.d/wazuh.list && 
 ```sh
 # GW: register manually, never through port 1515 (H2-05)
 sudo /var/ossec/bin/manage_agents -a 10.99.0.2 -n web01      # note the new ID
-sudo /var/ossec/bin/manage_agents -e <ID>                     # key, pasted into the victim:
-# V: sudo /var/ossec/bin/manage_agents -i <key>
+sudo /var/ossec/bin/manage_agents -e <ID>                     # base64 of the client.keys line
+# V: do NOT run manage_agents -i <key>: auditd logs every command line, so the key would reach Sentinel.
+# Decode the export on the Mac and copy it as a file to /var/ossec/etc/client.keys (root:wazuh 640).
 sudo systemctl restart wazuh-manager                          # GW: required after manage_agents
 sudo systemctl enable --now wazuh-agent                       # V
 ```
@@ -138,17 +148,19 @@ sudo systemctl enable --now wazuh-agent                       # V
 
 ```sh
 # V: /etc/nftables.conf = hp2/victim/nftables.conf (still with the BUILD blocks). Auto-rollback first:
-sudo cp /etc/nftables.conf /root/nftables.good 2>/dev/null; sudo systemd-run --on-active=5m nft flush ruleset
+sudo systemd-run --unit hp2-nft-rollback --on-active=5m /usr/sbin/nft flush ruleset
 sudo nft -c -f /etc/nftables.conf && sudo nft -f /etc/nftables.conf && sudo systemctl enable nftables
 # from a NEW IAP session and from the gateway (ssh victim): still able to log in? then cancel the rollback:
-sudo systemctl stop 'run-*.timer'
+sudo systemctl stop hp2-nft-rollback.timer   # started with: systemd-run --unit hp2-nft-rollback --on-active=5m nft flush ruleset
 ```
 
 ## 8. Management through the tunnel only
 
 ```sh
 # GW
-ssh victim 'sudo systemctl is-active wg-quick@wg0 sshd-mgmt redis-server redis-monitor wazuh-agent auditd'
+ssh victim 'sudo systemctl is-active wg-quick@wg0 sshd-mgmt redis-server redis-wiretap wazuh-agent auditd'
+# V (through ssh victim): the default sshd is no longer needed
+sudo rm /etc/ssh/sshd_config.d/hp2-build.conf && sudo systemctl disable --now ssh.service ssh.socket
 # Mac: turn off OS Login on the victim (H2-06)
 gcloud compute instances add-metadata web01 --zone us-west1-b --metadata enable-oslogin=FALSE
 ```
@@ -160,9 +172,8 @@ write each result there. Nothing is opened until every item passes.
 
 | Check | Command | Expected |
 |---|---|---|
-| 100202 end to end | V: `timeout 3 bash -c 'echo > /dev/tcp/10.20.0.10/80'` as an unprivileged user | 100201 and 100202 in Sentinel (`Hp2Wazuh_CL`) within 15 min |
-| Redis rules | V: `redis-cli CONFIG SET dir /tmp`, `CONFIG SET dir /var/spool/cron`, `SLAVEOF 192.0.2.1 6379`, `SLAVEOF NO ONE`, `MODULE LOAD /nonexistent.so`, `FLUSHALL` | 100220, 100221, 100222 (+100201 for the blocked connection), 100223, 100224 in Sentinel; then `CONFIG SET dir /var/lib/redis` |
-| MONITOR cost | V: `redis-benchmark -q -n 20000 -t set,get` with and without redis-monitor | Noted in the register (H2-34) |
+| 100202 end to end | V: `sudo -u nobody timeout 3 bash -c 'echo > /dev/tcp/10.20.0.10/8081'` (not 80 or 443: the build block allows those) | 100201 and 100202 in Sentinel (`Hp2Wazuh_CL`) within 15 min |
+| Redis rules | V: `bash redis-accept.sh` (hp2/victim/): PING, CONFIG SET dir /tmp and /var/spool/cron, dbfilename authorized_keys, SLAVEOF 192.0.2.1 6379, SLAVEOF NO ONE, MODULE LOAD, FLUSHALL, inline `config get dir` | every command in monitor.log; 100219-100224 in Sentinel; 100201 for SLAVEOF's blocked connection; no alert above level 3 for SLAVEOF NO ONE |
 | Listeners | V: `sudo ss -tlnp` | only `0.0.0.0:6379` and `10.99.0.2:22` |
 | Public SSH closed | after step 10, from the gateway: `timeout 3 bash -c '</dev/tcp/<public IP>/22'` | fails |
 

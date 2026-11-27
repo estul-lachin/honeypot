@@ -1,4 +1,4 @@
-# /etc/logrotate.d/redis-monitor (H2-34: capped at about 100 MB)
+# /etc/logrotate.d/redis-monitor (H2-34: capped at about 100 MB; written by redis-wiretap)
 /var/log/redis-monitor/monitor.log {
     size 50M
     rotate 1

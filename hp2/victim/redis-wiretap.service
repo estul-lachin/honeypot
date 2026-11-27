@@ -1,0 +1,29 @@
+# /etc/systemd/system/redis-wiretap.service (H2-34, revised: MONITOR hides admin commands)
+# Passive log of every command sent to Redis on 6379, read from a raw socket.
+# Own user (hp2mon), only CAP_NET_RAW, so code running as redis cannot change the log or the program.
+[Unit]
+Description=Honeypot #2 Redis command log (passive, redis-wiretap)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hp2mon
+Group=hp2mon
+ExecStart=/usr/bin/python3 -I /opt/hp2/redis-wiretap.py
+Restart=always
+RestartSec=2
+AmbientCapabilities=CAP_NET_RAW
+CapabilityBoundingSet=CAP_NET_RAW
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/redis-monitor
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_PACKET AF_UNIX
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target

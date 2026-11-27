@@ -3,7 +3,7 @@
   /var/ossec/etc/decoders/local_decoder.xml.
 
   redis-monitor: one line per command Redis receives, written on the victim by redis-cli MONITOR
-  (victim/redis-monitor.service, decision H2-34). Example line:
+  (victim/redis-wiretap.py, decision H2-34; same format as redis-cli MONITOR). Example line:
     1764268800.123456 [0 203.0.113.7:51234] "CONFIG" "SET" "dir" "/var/spool/cron/crontabs"
   Lines from Lua scripts ([0 lua]) or the Unix socket keep only redis.command.
 -->
