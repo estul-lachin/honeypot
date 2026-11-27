@@ -1,0 +1,9 @@
+# /etc/logrotate.d/redis-monitor (H2-34: capped at about 100 MB)
+/var/log/redis-monitor/monitor.log {
+    size 50M
+    rotate 1
+    compress
+    missingok
+    notifempty
+    copytruncate
+}

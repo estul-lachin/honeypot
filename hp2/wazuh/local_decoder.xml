@@ -1,0 +1,24 @@
+<!--
+  Honeypot #2: custom Wazuh decoders on the gateway's manager, deployed as
+  /var/ossec/etc/decoders/local_decoder.xml.
+
+  redis-monitor: one line per command Redis receives, written on the victim by redis-cli MONITOR
+  (victim/redis-monitor.service, decision H2-34). Example line:
+    1764268800.123456 [0 203.0.113.7:51234] "CONFIG" "SET" "dir" "/var/spool/cron/crontabs"
+  Lines from Lua scripts ([0 lua]) or the Unix socket keep only redis.command.
+-->
+<decoder name="redis-monitor">
+  <prematch type="pcre2">^\d{9,10}\.\d+ \[\d+ </prematch>
+</decoder>
+
+<decoder name="redis-monitor-net">
+  <parent>redis-monitor</parent>
+  <regex type="pcre2">^\d+\.\d+ \[\d+ (\d+\.\d+\.\d+\.\d+):(\d+)\] "([^"]+)"</regex>
+  <order>srcip,srcport,redis.command</order>
+</decoder>
+
+<decoder name="redis-monitor-other">
+  <parent>redis-monitor</parent>
+  <regex type="pcre2">^\d+\.\d+ \[\d+ [^\]]+\] "([^"]+)"</regex>
+  <order>redis.command</order>
+</decoder>

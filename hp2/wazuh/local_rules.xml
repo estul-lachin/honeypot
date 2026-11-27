@@ -85,3 +85,53 @@
     <group>honeypot2_tripwire,honeypot2_lateral,attack,</group>
   </rule>
 </group>
+
+<!-- Experiment 3 (H2-35): Redis commands from the victim's MONITOR log (decoder redis-monitor).
+     Every command is an alert at level 3, so the full session reaches Sentinel within the daily budget;
+     the attack steps below are level 10-13. Commands and arguments are matched case-insensitively. -->
+<group name="honeypot2,honeypot2_redis,">
+  <rule id="100219" level="3">
+    <decoded_as>redis-monitor</decoded_as>
+    <description>Honeypot2: Redis command $(redis.command) from $(srcip)</description>
+  </rule>
+
+  <rule id="100220" level="12">
+    <if_sid>100219</if_sid>
+    <regex type="pcre2">(?i)"config" "set" "(dir|dbfilename)"</regex>
+    <description>Honeypot2: Redis CONFIG SET dir/dbfilename from $(srcip): file-write attempt</description>
+    <mitre><id>T1565.001</id></mitre>
+    <group>honeypot2_redis_write,</group>
+  </rule>
+
+  <rule id="100221" level="13">
+    <if_sid>100220</if_sid>
+    <regex type="pcre2">(?i)"config" "set" "(dir|dbfilename)" "[^"]*(cron|\.ssh|authorized_keys|systemd|profile|bashrc)</regex>
+    <description>Honeypot2: Redis aimed a file write at a persistence path (cron, SSH key, shell profile) from $(srcip)</description>
+    <mitre><id>T1053.003</id><id>T1098.004</id></mitre>
+    <group>honeypot2_persistence,</group>
+  </rule>
+
+  <rule id="100222" level="12">
+    <if_sid>100219</if_sid>
+    <regex type="pcre2">(?i)^\S+ \[[^\]]+\] "(slaveof|replicaof)" "(?!no")</regex>
+    <description>Honeypot2: Redis SLAVEOF/REPLICAOF from $(srcip): rogue-master replication (module download)</description>
+    <mitre><id>T1105</id></mitre>
+    <group>honeypot2_redis_rce,</group>
+  </rule>
+
+  <rule id="100223" level="13">
+    <if_sid>100219</if_sid>
+    <regex type="pcre2">(?i)^\S+ \[[^\]]+\] "module" "load"</regex>
+    <description>Honeypot2: Redis MODULE LOAD from $(srcip): code execution attempt</description>
+    <mitre><id>T1129</id></mitre>
+    <group>honeypot2_redis_rce,</group>
+  </rule>
+
+  <rule id="100224" level="10">
+    <if_sid>100219</if_sid>
+    <regex type="pcre2">(?i)^\S+ \[[^\]]+\] "flush(all|db)"</regex>
+    <description>Honeypot2: Redis FLUSHALL/FLUSHDB from $(srcip): data wiped, usually before a file-write payload</description>
+    <mitre><id>T1485</id></mitre>
+    <group>honeypot2_redis_write,</group>
+  </rule>
+</group>

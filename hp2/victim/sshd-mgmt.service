@@ -1,0 +1,17 @@
+# /etc/systemd/system/sshd-mgmt.service
+[Unit]
+Description=Honeypot #2 management sshd (tunnel only)
+After=wg-quick@wg0.service network-online.target
+Requires=wg-quick@wg0.service
+
+[Service]
+ExecStartPre=/usr/sbin/sshd -t -f /etc/ssh/sshd_config_mgmt
+ExecStart=/usr/sbin/sshd -D -f /etc/ssh/sshd_config_mgmt
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=on-failure
+RestartSec=5
+RuntimeDirectory=sshd
+RuntimeDirectoryPreserve=yes
+
+[Install]
+WantedBy=multi-user.target

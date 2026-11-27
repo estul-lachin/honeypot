@@ -1,0 +1,3 @@
+# /etc/audit/rules.d/hp2.rules (H2-15): every program run, collected by Wazuh (key audit-wazuh-c)
+-a always,exit -F arch=b64 -S execve -k audit-wazuh-c
+-a always,exit -F arch=b32 -S execve -k audit-wazuh-c
