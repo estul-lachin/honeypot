@@ -43,5 +43,15 @@ destination IP:port per hour, so 100201 counts in Sentinel after that are not at
 the gateway's Wazuh alerts (`/var/ossec/logs/alerts/`, rotated daily). Alerts at level 10 or higher are always
 uploaded, even after the 20 MB daily budget is used up.
 
+H2-38: the uploader does not send four fixed commands that google-guest-agent runs on the victim as root:
+`getconf CLK_TCK` (about every 5 seconds) and three `ip route list table local ... dev ens4` variants. Before
+this change their rule 80792 alerts were about 84% of the upload, roughly 42-58 MB a day, and on 2026-11-29 they
+used up the budget at 07:27 UTC, so later Redis commands reached only the gateway archive. A row is skipped only
+if all of these hold: rule 80792, level below 10, uid 0, auid unset (a system service, not a login session), the
+same exe, and an argv parsed from the raw EXECVE record in `full_log` that matches exactly. Anything else is sent,
+including the same program run by another user, with other arguments, or with a record that cannot be parsed. The
+gateway archive is unchanged, and the journal line reports a count of `known-benign guest-agent command(s) skipped`.
+The uploader and its tests are in [`sentinel/`](sentinel/) (`python3 -m unittest test_hp2_sentinel`).
+
 Level 12 is the threshold instead of 10 because rule 2502 (level 10) fires about every 7 minutes from constant
 scanning.
