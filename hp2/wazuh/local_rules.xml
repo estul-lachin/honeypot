@@ -135,3 +135,62 @@
     <group>honeypot2_redis_write,</group>
   </rule>
 </group>
+
+<!-- Experiment 4 (H2-40): HTTP decoy requests logged as JSON by hp2-webtrap.py.
+     Built-in JSON decoder extracts hp2_web, srcip, method, path, query, ua, body, etc. -->
+<group name="honeypot2,honeypot2_web,">
+  <rule id="100230" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="hp2_web">^true$</field>
+    <description>Honeypot2: HTTP $(method) $(path) from $(srcip)</description>
+  </rule>
+
+  <rule id="100231" level="7">
+    <if_sid>100230</if_sid>
+    <field name="path" type="pcre2">(?i)(\.env|\.git|wp-config|phpinfo|id_rsa|/etc/passwd|backup\.sql|\.htaccess|\.aws/credentials)</field>
+    <description>Honeypot2: HTTP sensitive file probe ($(path)) from $(srcip)</description>
+    <mitre><id>T1595.003</id></mitre>
+    <group>honeypot2_web_recon,</group>
+  </rule>
+
+  <rule id="100232" level="10">
+    <if_sid>100230</if_sid>
+    <field name="method">^POST$</field>
+    <field name="path" type="pcre2">(?i)(wp-login|phpmyadmin|/pma|/admin|/login|xmlrpc\.php)</field>
+    <description>Honeypot2: HTTP login/admin POST brute-force ($(path)) from $(srcip)</description>
+    <mitre><id>T1110</id></mitre>
+    <group>honeypot2_web_auth,</group>
+  </rule>
+
+  <rule id="100233" level="12">
+    <if_sid>100230</if_sid>
+    <regex type="pcre2">(?i)(\$\{jndi:|invokefunction|call_user_func|think\\app|\b(wget|curl|busybox|tftp)\b.*(http|\|)|\b(eval|system|passthru|shell_exec|popen)\s*\(|/bin/(ba)?sh|cmd=|whoami)</regex>
+    <description>Honeypot2: HTTP RCE / command injection attempt ($(method) $(path)) from $(srcip)</description>
+    <mitre><id>T1190</id><id>T1059</id></mitre>
+    <group>honeypot2_web_rce,attack,</group>
+  </rule>
+
+  <rule id="100234" level="12">
+    <if_sid>100230</if_sid>
+    <regex type="pcre2">(?i)(\.\./|\.\.\\|%2e%2e%2f|%2e%2e/|/etc/passwd|/etc/shadow|win\.ini|boot\.ini)</regex>
+    <description>Honeypot2: HTTP path traversal / LFI attempt ($(path)) from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>honeypot2_web_lfi,attack,</group>
+  </rule>
+
+  <rule id="100235" level="12">
+    <if_sid>100230</if_sid>
+    <regex type="pcre2">(?i)(union(\s|%20|\+)+(all(\s|%20|\+)+)?select|(\bor\b|\band\b)(\s|%20|\+)+1(\s|%20|\+)*=(\s|%20|\+)*1|sleep\s*\(|benchmark\s*\(|waitfor(\s|%20|\+)+delay|information_schema)</regex>
+    <description>Honeypot2: HTTP SQL injection attempt ($(path)) from $(srcip)</description>
+    <mitre><id>T1190</id></mitre>
+    <group>honeypot2_web_sqli,attack,</group>
+  </rule>
+
+  <rule id="100236" level="12">
+    <if_sid>100230</if_sid>
+    <regex type="pcre2">(?i)(&lt;\?php|base64_decode\s*\(|filename="[^"]*\.(php\d?|phtml|jsp|jspx|asp|aspx|sh)")</regex>
+    <description>Honeypot2: HTTP WebShell / malicious upload attempt ($(path)) from $(srcip)</description>
+    <mitre><id>T1505.003</id></mitre>
+    <group>honeypot2_web_webshell,attack,</group>
+  </rule>
+</group>

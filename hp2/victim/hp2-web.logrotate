@@ -1,0 +1,11 @@
+/var/log/hp2-web/requests.jsonl {
+    daily
+    rotate 7
+    maxsize 15M
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 hp2mon wazuh
+}
