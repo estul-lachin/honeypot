@@ -193,4 +193,12 @@
     <mitre><id>T1505.003</id></mitre>
     <group>honeypot2_web_webshell,attack,</group>
   </rule>
+
+  <rule id="100237" level="12">
+    <if_sid>100230</if_sid>
+    <regex type="pcre2">(?i)(child_process|execSync\s*\(|spawnSync\s*\(|resolved_model|constructor:constructor|__proto__.*next-action|next-action.*__proto__)</regex>
+    <description>Honeypot2: HTTP Node.js / React Server Components RCE attempt ($(method) $(path)) from $(srcip)</description>
+    <mitre><id>T1190</id><id>T1059.007</id></mitre>
+    <group>honeypot2_web_rce,attack,</group>
+  </rule>
 </group>
