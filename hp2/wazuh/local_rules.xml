@@ -164,7 +164,7 @@
 
   <rule id="100233" level="12">
     <if_sid>100230</if_sid>
-    <regex type="pcre2">(?i)(\$\{jndi:|invokefunction|call_user_func|think\\app|\b(wget|curl|busybox|tftp)\b.*(http|\|)|\b(eval|system|passthru|shell_exec|popen)\s*\(|/bin/(ba)?sh|cmd=|whoami)</regex>
+    <regex type="pcre2">(?i)(\$\{jndi:|invokefunction|call_user_func|think\\app|\b(wget|curl|busybox|tftp)\b.*(http|\|)|\b(eval|system|passthru|shell_exec|popen)\s*\(|/bin/(ba)?sh|cmd=[^&amp;"\s]*(;|%3b|\||%7c|`|\$\(|%24%28|\b(id|whoami|uname|cat|sh|bash|wget|curl|nc|python|perl|php)\b)|whoami)</regex>
     <description>Honeypot2: HTTP RCE / command injection attempt ($(method) $(path)) from $(srcip)</description>
     <mitre><id>T1190</id><id>T1059</id></mitre>
     <group>honeypot2_web_rce,attack,</group>
