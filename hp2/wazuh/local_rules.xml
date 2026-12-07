@@ -202,3 +202,53 @@
     <group>honeypot2_web_rce,attack,</group>
   </rule>
 </group>
+
+<!-- H2-42: Experiment 5 Docker Remote API (TCP 2375) decoy rules (100240-100245) -->
+<group name="honeypot2,honeypot2_docker,">
+  <rule id="100240" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="hp2_docker">^true$</field>
+    <description>Honeypot2: Docker API $(method) $(norm_path) from $(srcip)</description>
+    <group>honeypot2_docker_req,</group>
+  </rule>
+
+  <rule id="100241" level="7">
+    <if_sid>100240</if_sid>
+    <field name="docker_action" type="pcre2">^(version|info|containers_list|images_list)$</field>
+    <description>Honeypot2: Docker API enumeration ($(docker_action)) from $(srcip)</description>
+    <mitre><id>T1592</id><id>T1613</id></mitre>
+    <group>honeypot2_docker_enum,recon,</group>
+  </rule>
+
+  <rule id="100242" level="10">
+    <if_sid>100240</if_sid>
+    <field name="docker_action">^image_pull$</field>
+    <description>Honeypot2: Docker image pull attempt ($(image)) from $(srcip)</description>
+    <mitre><id>T1610</id></mitre>
+    <group>honeypot2_docker_pull,attack,</group>
+  </rule>
+
+  <rule id="100243" level="12">
+    <if_sid>100240</if_sid>
+    <field name="docker_action">^container_create$</field>
+    <description>Honeypot2: Docker container creation attempt (image=$(image)) from $(srcip)</description>
+    <mitre><id>T1610</id></mitre>
+    <group>honeypot2_docker_create,attack,</group>
+  </rule>
+
+  <rule id="100244" level="13">
+    <if_sid>100243</if_sid>
+    <regex type="pcre2">(?i)("privileged":true|"binds":"[^"]*(/:|/etc|/root|/var/spool/cron|/var/run/docker\.sock)|"host_ns":"[^"]+host)</regex>
+    <description>Honeypot2: Docker host-escape container creation (image=$(image), binds=$(binds)) from $(srcip)</description>
+    <mitre><id>T1611</id><id>T1610</id></mitre>
+    <group>honeypot2_docker_escape,attack,</group>
+  </rule>
+
+  <rule id="100245" level="12">
+    <if_sid>100240</if_sid>
+    <field name="docker_action" type="pcre2">^(container_start|container_exec|exec_start)$</field>
+    <description>Honeypot2: Docker container execution attempt ($(docker_action)) from $(srcip)</description>
+    <mitre><id>T1609</id></mitre>
+    <group>honeypot2_docker_exec,attack,</group>
+  </rule>
+</group>

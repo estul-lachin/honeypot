@@ -1,0 +1,27 @@
+# /etc/systemd/system/hp2-dockertrap.service (H2-42: Experiment 5 Docker Remote API 2375 decoy)
+# Runs as unprivileged user hp2mon with ZERO Linux capabilities (port 2375 > 1024).
+[Unit]
+Description=Honeypot #2 Docker Remote API decoy (hp2-dockertrap)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=hp2mon
+Group=hp2mon
+ExecStart=/usr/bin/python3 -I /opt/hp2/hp2-dockertrap.py
+Restart=always
+RestartSec=2
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/log/hp2-docker
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+MemoryMax=100M
+
+[Install]
+WantedBy=multi-user.target
