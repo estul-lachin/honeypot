@@ -55,9 +55,9 @@
     a.rel = "noopener";
     a.textContent = r.id;
     const tactic = document.createElement("span");
-    tactic.className = "tactic";
+    tactic.className = "tactic lead";
     tactic.textContent = r.tactic;
-    td.append(a, " ", r.name, " ", tactic);
+    td.append(a, " ", tactic, r.name);
     td.title = r.id + " " + r.name + " (" + r.tactic + ")";
   }
 
@@ -102,6 +102,7 @@
     const box = $("hours");
     box.replaceChildren();
     const max = Math.max(1, ...w.hours_utc.map((h) => h.sessions));
+    const step = (box.clientWidth || 600) < 420 ? 6 : 3;
     for (const h of w.hours_utc) {
       const col = document.createElement("div");
       col.className = "h";
@@ -109,7 +110,7 @@
       const bar = document.createElement("i");
       bar.style.height = (100 * h.sessions / max).toFixed(1) + "%";
       const lab = document.createElement("span");
-      lab.textContent = Number(h.hour) % 3 === 0 ? h.hour : "";
+      lab.textContent = Number(h.hour) % step === 0 ? h.hour : "";
       col.append(bar, lab);
       box.appendChild(col);
     }

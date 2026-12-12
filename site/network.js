@@ -58,9 +58,9 @@
     return a;
   }
 
-  function chip(label) {
+  function chip(label, extra) {
     const s = document.createElement("span");
-    s.className = "tactic";
+    s.className = extra ? "tactic " + extra : "tactic";
     s.textContent = label;
     return s;
   }
@@ -71,7 +71,8 @@
     const days = d.daily;
     box.style.gridTemplateColumns = "repeat(" + Math.max(days.length, 1) + ", minmax(0, 1fr))";
     const max = Math.max(1, ...days.map((x) => x.alerts));
-    const every = Math.ceil(days.length / 8);
+    const maxTicks = (box.clientWidth || 600) < 480 ? 5 : 8;
+    const every = Math.ceil(days.length / maxTicks);
     days.forEach((x, i) => {
       const col = document.createElement("div");
       col.className = "h";
@@ -88,9 +89,12 @@
     box.setAttribute("aria-label", "Alerts per day, " + (days[0] ? days[0].day : "") + " to " +
       (days.length ? days[days.length - 1].day : ""));
     const hi = days.filter((x) => x.high).length;
-    $("per-day-note").textContent = days.length < d.days
-      ? "The sensor started on " + d.first_day + "; the chart fills up to " + d.days + " days."
-      : (hi ? "Darker bars: days with a high-severity alert." : "");
+    const notes = [];
+    if (days.length < d.days) {
+      notes.push("The sensor started on " + d.first_day + "; the chart fills up to " + d.days + " days.");
+    }
+    if (hi) notes.push("Orange bars: days with a high-severity alert.");
+    $("per-day-note").textContent = notes.join(" ");
   }
 
   function renderOverlap(c) {
@@ -134,7 +138,8 @@
     }, "sources");
     fillTable("t-cats", d.categories, (td, r) => text(r.value)(td));
     fillTable("t-sigs", d.signatures, (td, r) => {
-      td.append(r.value, " ", chip(SEV[r.severity] || "other"));
+      const sev = SEV[r.severity] || "other";
+      td.append(chip(sev, "lead sev-" + sev), r.value);
       td.title = r.sid + " " + r.value + " (" + r.category + "), " + fmt.format(r.sources) + " sources";
     });
     fillTable("t-cves", d.cves, (td, r) => {

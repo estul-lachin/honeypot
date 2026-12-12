@@ -96,9 +96,9 @@
       a.rel = "noopener";
       a.textContent = r.id;
       const t = document.createElement("span");
-      t.className = "tactic";
+      t.className = "tactic lead";
       t.textContent = r.tactic;
-      td.append(a, " ", r.name, " ", t);
+      td.append(a, " ", t, r.name);
       td.title = r.id + " " + r.name + " (" + r.tactic + ")";
     }, "sessions");
     fillTable("t-usernames", s.top.usernames, textCell);
@@ -200,6 +200,16 @@
       .on("pointerleave", () => { dailyTip.hidden = true; });
   }
 
+  function positionTip(tip, box, ev) {
+    tip.hidden = false;
+    const pad = 8;
+    const half = tip.offsetWidth / 2;
+    const x = Math.max(half + pad, Math.min(box.width - half - pad, ev.clientX - box.left));
+    const y = Math.max(tip.offsetHeight + 12, ev.clientY - box.top);
+    tip.style.left = x + "px";
+    tip.style.top = y + "px";
+  }
+
   let dailyTip;
   function showDailyTip(ev, d) {
     if (!dailyTip) {
@@ -211,9 +221,7 @@
     const box = $("daily").parentElement.getBoundingClientRect();
     dailyTip.replaceChildren(d.day + ": ", Object.assign(document.createElement("b"), { textContent: fmt.format(d.sessions) }),
       " sessions, " + fmt.format(d.login_attempts) + " logins");
-    dailyTip.style.left = (ev.clientX - box.left) + "px";
-    dailyTip.style.top = (ev.clientY - box.top) + "px";
-    dailyTip.hidden = false;
+    positionTip(dailyTip, box, ev);
   }
 
   // ---------- map ----------
@@ -261,9 +269,7 @@
         const box = wrap.getBoundingClientRect();
         tip.replaceChildren((cc ? countryLabel(cc) : f.properties.name) + ": ",
           Object.assign(document.createElement("b"), { textContent: fmt.format(n) }), n === 1 ? " session" : " sessions");
-        tip.style.left = (ev.clientX - box.left) + "px";
-        tip.style.top = (ev.clientY - box.top) + "px";
-        tip.hidden = false;
+        positionTip(tip, box, ev);
       })
       .on("pointerleave", () => { tip.hidden = true; });
     // Countries too small to see as a shape (e.g. Singapore) get a dot.
@@ -467,7 +473,7 @@
     }
 
     function setMode(m) {
-      document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === m)));
+      document.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.mode === m)));
       replayCtl.hidden = m !== "replay";
       title.textContent = m === "live" ? "Live attack map" : "Last hour, replayed";
       bar.parentElement.classList.toggle("live", m === "live");
@@ -496,7 +502,7 @@
     });
     document.querySelectorAll("[data-speed]").forEach((b) => b.addEventListener("click", () => {
       speed = Number(b.dataset.speed);
-      document.querySelectorAll("[data-speed]").forEach((o) => o.setAttribute("aria-checked", String(o === b)));
+      document.querySelectorAll("[data-speed]").forEach((o) => o.setAttribute("aria-pressed", String(o === b)));
     }));
   }
 

@@ -17,10 +17,13 @@
 <meta property="og:image:alt" content="Estul Lachin: live SSH/Telnet honeypot">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <script defer src="reports.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
     <div class="crumb"><a class="brand" href="https://uig.me/">Estul Lachin</a><a class="section" href="./">Honeypots</a></div>
@@ -33,7 +36,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="main">
   <p class="subnav"><a href="./">Live map</a> · <span aria-current="page">Weekly reports</span> · <a href="network.html">Network</a></p>
   <section class="intro">
     <h1 id="title">Weekly reports</h1>
@@ -76,8 +79,8 @@
       <div class="card">
         <p class="meta" id="rep-summary"></p>
         <div class="tables inner">
-          <div><h4>AbuseIPDB confidence score</h4><table id="t-rep-scores"></table></div>
-          <div><h4>Network type</h4><table id="t-rep-usage"></table></div>
+          <div><h3 class="sub-h">AbuseIPDB confidence score</h3><table id="t-rep-scores"></table></div>
+          <div><h3 class="sub-h">Network type</h3><table id="t-rep-usage"></table></div>
         </div>
       </div>
     </section>
@@ -118,11 +121,12 @@
 
 <footer class="site-footer">
   <div class="wrap">
+    <a href="mailto:hello@uig.me">hello@uig.me</a> ·
     <a href="https://www.linkedin.com/in/estul-lachin">LinkedIn</a> ·
     <a href="https://github.com/estul-lachin">GitHub</a> ·
     <a href="https://github.com/estul-lachin/honeypot">Source</a>
     <p class="credit"><a href="https://db-ip.com">IP Geolocation by DB-IP</a> (CC BY 4.0) ·
-      <a href="https://attack.mitre.org/">MITRE ATT&amp;CK®</a> · <span id="generated"></span></p>
+      <a href="https://attack.mitre.org/">MITRE ATT&amp;CK®</a><span id="generated"></span></p>
   </div>
 </footer>
 </body>

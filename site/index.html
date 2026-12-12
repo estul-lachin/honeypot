@@ -17,6 +17,8 @@
 <meta property="og:image:alt" content="Estul Lachin: live SSH/Telnet honeypot">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <script defer src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"
   integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous"></script>
@@ -25,6 +27,7 @@
 <script defer src="app.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to content</a>
 <header class="site-header">
   <div class="wrap">
     <div class="crumb"><a class="brand" href="https://uig.me/">Estul Lachin</a><a class="section" href="./">Honeypots</a></div>
@@ -37,7 +40,7 @@
   </div>
 </header>
 
-<main class="wrap">
+<main class="wrap" id="main">
   <p class="subnav"><span aria-current="page">Live map</span> · <a href="reports.html">Weekly reports</a> · <a href="network.html">Network</a></p>
   <section class="intro">
     <h1>Honeypot</h1>
@@ -67,16 +70,16 @@
         <p class="meta" id="clock">Loading…</p>
       </div>
       <div class="controls">
-        <span class="seg" role="radiogroup" aria-label="Map mode">
-          <button type="button" data-mode="live" role="radio" aria-checked="false">Live</button>
-          <button type="button" data-mode="replay" role="radio" aria-checked="true">Replay last hour</button>
+        <span class="seg" role="group" aria-label="Map mode">
+          <button type="button" data-mode="live" aria-pressed="false">Live</button>
+          <button type="button" data-mode="replay" aria-pressed="true">Replay last hour</button>
         </span>
         <span class="controls" id="replay-controls" role="group" aria-label="Replay controls">
           <button type="button" id="play" aria-pressed="true">Pause</button>
-          <span class="seg" role="radiogroup" aria-label="Replay speed">
-            <button type="button" data-speed="1" role="radio" aria-checked="false">1×</button>
-            <button type="button" data-speed="10" role="radio" aria-checked="true">10×</button>
-            <button type="button" data-speed="60" role="radio" aria-checked="false">60×</button>
+          <span class="seg" role="group" aria-label="Replay speed">
+            <button type="button" data-speed="1" aria-pressed="false">1×</button>
+            <button type="button" data-speed="10" aria-pressed="true">10×</button>
+            <button type="button" data-speed="60" aria-pressed="false">60×</button>
           </span>
         </span>
       </div>
@@ -148,11 +151,12 @@
 
 <footer class="site-footer">
   <div class="wrap">
+    <a href="mailto:hello@uig.me">hello@uig.me</a> ·
     <a href="https://www.linkedin.com/in/estul-lachin">LinkedIn</a> ·
     <a href="https://github.com/estul-lachin">GitHub</a> ·
     <a href="https://github.com/estul-lachin/honeypot">Source</a>
     <p class="credit"><a href="https://db-ip.com">IP Geolocation by DB-IP</a> (CC BY 4.0) · Map: Natural Earth via
-      world-atlas · <span id="generated"></span></p>
+      world-atlas<span id="generated"></span></p>
   </div>
 </footer>
 </body>
