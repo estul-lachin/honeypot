@@ -72,5 +72,21 @@ class Triage(unittest.TestCase):
         self.assertEqual((dropped, suppressed, benign), (0, 0, 2))
 
 
+class SuricataFields(unittest.TestCase):
+    def test_shape_maps_suricata_eve_ip_fields(self):
+        alert = {
+            "timestamp": "2026-12-15T12:00:07.123+0000",
+            "id": "1797000000.1",
+            "agent": {"id": "000", "name": "hp2-gateway"},
+            "rule": {"id": "100266", "level": 12, "description": "Suricata C2", "groups": ["honeypot2"]},
+            "data": {"src_ip": "10.99.0.2", "src_port": 45124, "dest_ip": "198.51.100.7", "dest_port": 80, "proto": "TCP"},
+        }
+        shaped = h.shape(alert)
+        self.assertEqual(shaped["src_ip"], "10.99.0.2")
+        self.assertEqual(shaped["dst_ip"], "198.51.100.7")
+        self.assertEqual(shaped["dst_port"], 80)
+        self.assertEqual(shaped["protocol"], "TCP")
+
+
 if __name__ == "__main__":
     unittest.main()

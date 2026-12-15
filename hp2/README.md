@@ -1,8 +1,10 @@
 # Honeypot #2: Wazuh detection rules
 
-Honeypot #2 is a real Debian 12 server (`web01`) on Google Cloud with a bait account, next to a gateway that
-runs the Wazuh manager (4.14.10). The two talk only over WireGuard, and every other outbound connection from
-the victim is blocked. Wazuh alerts go to Microsoft Sentinel's `Hp2Wazuh_CL` table. Its first real intrusion is
+Honeypot #2 is a real Debian 12 server (`web01`) on Google Cloud with an unprivileged bait account, next to a gateway (`hp2-gateway`) that
+runs the Wazuh manager (4.14.10), a rate-limited transparent egress proxy (`hp2_egress_proxy.py`), and passive Suricata 7 IDS on `wg0`.
+The victim's direct internet egress is denied at both the cloud firewall and host `nftables`; in Phase 2, only outbound public HTTP/HTTPS/DNS
+is policy-routed through WireGuard to the gateway's proxy and Suricata, while all other outbound traffic is logged and dropped.
+Wazuh alerts go to Microsoft Sentinel's `Hp2Wazuh_CL` table. Its first real intrusion is
 written up as [INC-001](https://uig.me/writing/inc-001/).
 
 These rules are Wazuh XML, not Sigma, and they sit outside the
@@ -26,7 +28,9 @@ update this copy.
 | 100213 | 13 | `admin` logs in with `Accepted publickey`: the attacker's planted key being used | T1098.004, T1078 | `wazuh-logtest` on the real log line: 118[.]36[.]203[.]94 logged in with the key 17 seconds after writing it |
 | 100219–100224 | 3–13 | **Experiment 3 (Redis 6379, H2-35):** every Redis command (`100219` L3), `CONFIG SET dir/dbfilename` (`100220` L12), cron/`.ssh`/shell write target (`100221` L13), `SLAVEOF`/`REPLICAOF` external host (`100222` L12), `MODULE LOAD` (`100223` L13), `FLUSHALL`/`FLUSHDB` (`100224` L10) | T1190, T1053.003, T1098.004 | `wazuh-logtest` (11 samples) + live `redis-cli` acceptance; 6-day findings in [Research Note](https://uig.me/writing/unauthenticated-redis-six-days/) |
 | 100230–100237 | 3–12 | **Experiment 4 (HTTP 80 decoy, H2-40):** all HTTP requests (`100230` L3), sensitive file probes `.env`/`.git` (`100231` L7), login/admin POST (`100232` L10), RCE/command injection (`100233` L12, tuned after Exp 4 so bare `cmd=version`/`cmd=login` no longer false-positive), LFI/traversal (`100234` L12), SQLi (`100235` L12), WebShell upload (`100236` L12), Node/RSC RCE (`100237` L12) | T1190, T1059, T1595.003, T1505.003 | Real 75-hour capture (871 requests, 5 RCE families) + 10-sample `wazuh-logtest` regression after tuning; findings in [Research Note](https://uig.me/writing/port-80-decoy-three-days/) |
-| 100240–100245 | 3–13 | **Experiment 5 (Docker Remote API 2375 decoy, H2-42):** all API requests (`100240` L3), API enumeration (`100241` L7), image pull (`100242` L10), container create (`100243` L12), host-escape container config (`privileged:true`, `/` / `/etc` / `/root` / `cron` / `docker.sock` bind, or `host` namespace; `100244` L13), container start / `exec` (`100245` L12) | T1592, T1613, T1610, T1611, T1609 | `wazuh-logtest` (7 samples) + end-to-end local and public TCP 2375 acceptance on 2026-12-07 |
+| 100240–100246 | 3–13 | **Experiment 5 (Docker Remote API 2375 decoy, H2-42/H2-44):** all API requests (`100240` L3), API enumeration (`100241` L7), image pull (`100242` L10), container create (`100243` L12), host-escape container config (`privileged:true`, `/` / `/etc` / `/root` / `cron` / `docker.sock` bind, or `host` namespace; `100244` L13), container start / `exec` (`100245` L12), direct container archive upload `PUT /containers/*/archive` (`100246` L12, added after Exp 5) | T1592, T1613, T1610, T1611, T1609, T1105 | `wazuh-logtest` + 8.4-day live capture (548 requests / 79 IPs, 157 high-risk); findings in [Research Note](https://uig.me/writing/docker-api-2375-eight-days/) |
+| 100260–100263 | 7–13 | **Experiment 6 / Phase 2 (controlled egress proxy, H2-02/H2-45):** victim DNS/HTTPS SNI/HTTP via gateway proxy (`100260` L7), Stage-2 HTTP payload downloaded & quarantined `0400` (`100261` L12), proxy policy block such as POST/private-IP/rate-limit (`100262` L12), daily circuit breaker tripped (`100263` L13) | T1071, T1105, T1048, T1562, T1498 | 9 unit/integration tests (`test_hp2_egress_proxy.py`), `wazuh-logtest`, and live end-to-end Sentinel acceptance on 2026-12-15 |
+| 100265–100266 | 10–12 | **Experiment 6 / Phase 2 (Gateway Suricata 7 on `wg0`, H2-16/H2-45):** any ET Open Suricata alert on victim egress (`100265` L10, `if_sid` 86601), escalated to L12 (`100266`) on `ET MALWARE`/`TROJAN`/`EXPLOIT`/`COINMINER`/`CURRENT_EVENTS`/`CINS` | T1071, T1105 | `wazuh-logtest` + live ET Open alert capture on `wg0` ingested into Sentinel on 2026-12-15 |
 
 Rule 100202 was added during [INC-002](https://uig.me/writing/inc-002/), after a scan inside the victim went unalerted. Rules 100210-100213 were added during INC-001 to close the gaps it exposed (see the report's
 *Detection improvements*). Rule 40112, which caught the intrusion, fires only when failures come before a

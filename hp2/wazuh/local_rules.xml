@@ -251,4 +251,64 @@
     <mitre><id>T1609</id></mitre>
     <group>honeypot2_docker_exec,attack,</group>
   </rule>
+
+  <!-- Added after Experiment 5 analysis: direct file upload via PUT /containers/<id>/archive (e.g. to /host/root) -->
+  <rule id="100246" level="12">
+    <if_sid>100240</if_sid>
+    <field name="method">^PUT$</field>
+    <field name="norm_path" type="pcre2">^/containers/[^/]+/archive$</field>
+    <description>Honeypot2: Docker container archive upload (PUT $(norm_path)?$(query)) from $(srcip)</description>
+    <mitre><id>T1105</id><id>T1611</id></mitre>
+    <group>honeypot2_docker_archive,attack,</group>
+  </rule>
+</group>
+
+<!-- Phase 2 (H2-02 / H2-16): Controlled egress proxy (100260-100263) & Gateway Suricata on wg0 (100265-100266) -->
+<group name="honeypot2,honeypot2_phase2,">
+  <rule id="100260" level="7">
+    <decoded_as>json</decoded_as>
+    <field name="hp2_proxy">^true$</field>
+    <description>Honeypot2 Phase2: Victim egress via Gateway proxy ($(event_type) -> $(dstip):$(dstport))</description>
+    <mitre><id>T1071</id></mitre>
+    <group>honeypot2_proxy,</group>
+  </rule>
+
+  <rule id="100261" level="12">
+    <if_sid>100260</if_sid>
+    <field name="event_type">^http_download$</field>
+    <description>Honeypot2 Phase2: Stage-2 payload downloaded and quarantined ($(magic), sha256=$(sha256), url=$(url))</description>
+    <mitre><id>T1105</id></mitre>
+    <group>honeypot2_proxy,honeypot2_payload,attack,</group>
+  </rule>
+
+  <rule id="100262" level="12">
+    <if_sid>100260</if_sid>
+    <field name="event_type">^proxy_blocked$</field>
+    <description>Honeypot2 Phase2: Victim egress blocked by proxy policy ($(reason) -> $(dstip):$(dstport))</description>
+    <mitre><id>T1048</id><id>T1562</id></mitre>
+    <group>honeypot2_proxy,honeypot2_policy_block,attack,</group>
+  </rule>
+
+  <rule id="100263" level="13">
+    <if_sid>100260</if_sid>
+    <field name="event_type">^circuit_breaker_tripped$</field>
+    <description>Honeypot2 Phase2: Egress proxy circuit breaker TRIPPED ($(reason)) - review H2-07</description>
+    <mitre><id>T1498</id><id>T1048</id></mitre>
+    <group>honeypot2_proxy,honeypot2_tripwire,attack,</group>
+  </rule>
+
+  <rule id="100265" level="10">
+    <if_sid>86601</if_sid>
+    <description>Honeypot2 Phase2: Gateway Suricata wg0 alert ($(alert.signature)) ($(src_ip) -> $(dest_ip):$(dest_port))</description>
+    <mitre><id>T1071</id></mitre>
+    <group>honeypot2_suricata,ids,</group>
+  </rule>
+
+  <rule id="100266" level="12">
+    <if_sid>100265</if_sid>
+    <field name="alert.signature" type="pcre2">(?i)(ET MALWARE|ET TROJAN|ET EXPLOIT|ET COINMINER|ET CURRENT_EVENTS|ET CINS)</field>
+    <description>Honeypot2 Phase2: High-confidence malware/C2 on Victim egress ($(alert.signature)) ($(src_ip) -> $(dest_ip):$(dest_port))</description>
+    <mitre><id>T1071</id><id>T1105</id></mitre>
+    <group>honeypot2_suricata,ids,attack,</group>
+  </rule>
 </group>
