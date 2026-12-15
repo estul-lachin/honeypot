@@ -9,6 +9,7 @@
 <meta name="description" content="Live statistics from a Cowrie SSH/Telnet honeypot: who scans the internet, which passwords they try and what they run. No IP addresses are published.">
 <meta property="og:title" content="Honeypot · Estul Lachin">
 <meta property="og:description" content="Real SSH/Telnet attack traffic from a Cowrie honeypot, live on a world map.">
+<link rel="canonical" href="https://uig.me/honeypot/">
 <meta property="og:url" content="https://uig.me/honeypot/">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://uig.me/honeypot/og-image.png">
@@ -48,8 +49,8 @@
       South China. Every session below is real, unsolicited traffic from the internet: bots guessing passwords and
       running their first commands on what they think is a server. The map opens on a replay of the last
       hour; switch to Live to follow new sessions a few minutes behind. The stats update hourly. No IP addresses are published.</p>
-    <p>A second honeypot is a real Debian server on Google Cloud with a bait account, all outbound traffic blocked, and
-      watched by Wazuh from a separate gateway. Its first two intrusions are written up as <a href="/writing/inc-001/">INC-001</a>
+    <p>A second honeypot is a real Debian server on Google Cloud with a bait account. Wazuh monitors it from a separate gateway.
+      Direct outbound connections are blocked. Selected traffic can pass through a monitored, rate-limited proxy. Its first two intrusions are written up as <a href="/writing/inc-001/">INC-001</a>
       and <a href="/writing/inc-002/">INC-002</a>.
       The map and stats on this page come only from the Cowrie honeypot.</p>
   </section>
