@@ -289,6 +289,32 @@
     <group>honeypot2_proxy,honeypot2_policy_block,attack,</group>
   </rule>
 
+  <!-- H2-48: web01's built-in Google Cloud Logging client opens a long-lived HTTPS/gRPC stream to
+       logging.googleapis.com every 10 minutes and hits the 60s proxy session_timeout.
+       Downgrade strictly on exact reason + SNI + port 443 + Google first-party GFE IPv4 CIDRs
+       (gstatic goog.json minus GCP customer cloud.json, zero overlap with attacker-rentable GCP VMs). -->
+  <rule id="100264" level="3">
+    <if_sid>100262</if_sid>
+    <field name="reason">^session_timeout$</field>
+    <field name="sni">^logging\.googleapis\.com$</field>
+    <dstip>64.233.160.0/19</dstip>
+    <dstip>66.102.0.0/20</dstip>
+    <dstip>72.14.192.0/18</dstip>
+    <dstip>74.125.0.0/16</dstip>
+    <dstip>108.177.0.0/17</dstip>
+    <dstip>142.250.0.0/15</dstip>
+    <dstip>172.217.0.0/16</dstip>
+    <dstip>172.253.0.0/16</dstip>
+    <dstip>173.194.0.0/16</dstip>
+    <dstip>192.178.0.0/15</dstip>
+    <dstip>209.85.128.0/17</dstip>
+    <dstip>216.58.192.0/19</dstip>
+    <dstip>216.239.32.0/19</dstip>
+    <dstport>^443$</dstport>
+    <description>Honeypot2 Phase2: Known-benign GCP logging HTTPS keepalive timeout ($(sni) -> $(dstip):$(dstport))</description>
+    <group>honeypot2_proxy,honeypot2_benign,</group>
+  </rule>
+
   <rule id="100263" level="13">
     <if_sid>100260</if_sid>
     <field name="event_type">^circuit_breaker_tripped$</field>
