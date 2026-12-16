@@ -88,5 +88,33 @@ class SuricataFields(unittest.TestCase):
         self.assertEqual(shaped["protocol"], "TCP")
 
 
+class Phase2NoiseDedup(unittest.TestCase):
+    def test_proxy_and_suricata_dedup_by_dimension_and_dst(self):
+        r1 = {
+            "timestamp": "2026-12-15T20:00:01.000000Z", "rule_id": 100262, "rule_level": 12,
+            "dst_ip": "107.167.83.34", "dst_port": 443,
+            "full_log": '{"reason":"hourly_requests_exceeded","dstip":"107.167.83.34"}',
+        }
+        r2 = dict(r1, timestamp="2026-12-15T20:00:05.000000Z")
+        r3 = dict(r1, timestamp="2026-12-15T20:00:06.000000Z",
+                  full_log='{"reason":"method_not_allowed","dstip":"107.167.83.34"}')
+        s1 = {
+            "timestamp": "2026-12-15T20:00:10.000000Z", "rule_id": 100266, "rule_level": 12,
+            "dst_ip": "8.8.8.8", "dst_port": 53,
+            "full_log": '{"alert":{"signature_id":2047928}}',
+        }
+        s2 = dict(s1, timestamp="2026-12-15T20:00:20.000000Z")
+        s3 = dict(s1, timestamp="2026-12-15T20:00:25.000000Z", full_log='{"alert":{"signature_id":2099999}}')
+        # 100261 (Stage-2 download) and 100263 (circuit breaker) must NEVER be deduped
+        d1 = {"timestamp": "2026-12-15T20:01:00.000000Z", "rule_id": 100261, "rule_level": 12,
+              "dst_ip": "198.51.100.1", "dst_port": 80, "full_log": '{"event_type":"http_download"}'}
+        d2 = dict(d1, timestamp="2026-12-15T20:01:05.000000Z")
+        state = {"sent_today": 0}
+        rows = [(r1, 1), (r2, 2), (r3, 3), (s1, 4), (s2, 5), (s3, 6), (d1, 7), (d2, 8)]
+        allowed, dropped, suppressed, benign = h.triage(rows, state, 20_000_000, lambda: None)
+        self.assertEqual([p for _, p in allowed], [1, 3, 4, 6, 7, 8])
+        self.assertEqual((dropped, suppressed, benign), (0, 2, 0))
+
+
 if __name__ == "__main__":
     unittest.main()

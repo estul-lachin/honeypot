@@ -52,9 +52,11 @@ DIFF_MAX = 1000
 HEAD_BYTES = 256
 ROTATED_LOOKBACK_DAYS = 3
 PRIORITY_LEVEL = 10              # 级别 >= 10 不受每日上限约束
-NOISE_RULES = {100201}           # 需要去重的高频噪音规则
-DEDUP_SECONDS = 3600             # 同一（规则, 目标 IP, 端口）每小时最多发送一条
+NOISE_RULES = {100201, 100262, 100265, 100266}  # 需要按小时去重的高频规则（100261/100263/100210-100213 永不去重）
+DEDUP_SECONDS = 3600             # 同一（规则, 维度, 目标 IP, 端口）每小时最多发送一条
 _DST_RE = re.compile(r"DST=(\S+).*?DPT=(\d+)")
+_PROXY_REASON_RE = re.compile(r'"reason"\s*:\s*"([^"]+)"')
+_SURI_SID_RE = re.compile(r'"signature_id"\s*:\s*(\d+)')
 # H2-38：google-guest-agent 的固定命令（exe, 完整参数）。只在 rule 80792 + uid 0 + auid 未设置时生效。
 BENIGN_RULE = 80792
 AUID_UNSET = "4294967295"
@@ -346,15 +348,25 @@ def _epoch(ts):
 
 
 def noise_key(row):
-    """噪音规则的去重键（规则, 目标 IP, 端口）；不是噪音规则返回 None。"""
-    if row.get("rule_id") not in NOISE_RULES:
+    """高频规则的去重键；不是去重规则返回 None（100261/100263/100210-100213 永不去重）。"""
+    rid = row.get("rule_id")
+    if rid not in NOISE_RULES:
         return None
     dst, port = row.get("dst_ip"), row.get("dst_port")
+    full_log = row.get("full_log") or ""
     if not dst or not port:
-        m = _DST_RE.search(row.get("full_log") or "")
+        m = _DST_RE.search(full_log)
         if m:
             dst, port = m.group(1), m.group(2)
-    return f"{row['rule_id']}|{dst}|{port}"
+    if rid == 100262:
+        rm = _PROXY_REASON_RE.search(full_log)
+        dim = rm.group(1) if rm else (row.get("rule_description") or "")
+        return f"{rid}|{dim}|{dst}|{port}"
+    if rid in (100265, 100266):
+        sm = _SURI_SID_RE.search(full_log)
+        dim = sm.group(1) if sm else (row.get("rule_description") or "")
+        return f"{rid}|{dim}|{dst}|{port}"
+    return f"{rid}|{dst}|{port}"
 
 
 def execve_args(full_log):

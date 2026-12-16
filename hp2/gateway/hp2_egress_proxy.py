@@ -68,7 +68,10 @@ class ProxyConfig:
     max_https_up_bytes: int = 64 * 1024
     max_https_down_bytes: int = 4 * 1024 * 1024
     max_req_per_hour: int = 30
+    max_https_req_per_hour: int = 30
+    max_https_per_dst_hour: int = 15
     max_dns_per_hour: int = 300
+    max_dns_per_domain_hour: int = 60
     max_bytes_per_day: int = 25 * 1024 * 1024
     quarantine_max_bytes: int = 200 * 1024 * 1024
     socket_timeout: float = 15.0
@@ -280,6 +283,8 @@ class JsonLogger:
 
 
 class QuarantineStore:
+    INDEX_NAME = "index.jsonl"
+
     def __init__(self, root: Path, max_total_bytes: int) -> None:
         self.root = root
         self.max_total_bytes = max_total_bytes
@@ -290,14 +295,32 @@ class QuarantineStore:
             return 0
         total = 0
         for entry in self.root.iterdir():
-            if entry.is_file():
+            if entry.is_file() and entry.name != self.INDEX_NAME and not entry.name.startswith("."):
                 try:
                     total += entry.stat().st_size
                 except OSError:
                     pass
         return total
 
-    def save(self, data: bytes) -> tuple[str, bool, str]:
+    def _append_index_locked(self, sha: str, size: int, state: str, meta: dict[str, Any]) -> None:
+        rec = {
+            "ts": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "sha256": sha,
+            "bytes": size,
+            "quarantine_state": state,
+            "path": str(self.root / sha),
+            **meta,
+        }
+        idx = self.root / self.INDEX_NAME
+        line = json.dumps(rec, ensure_ascii=False, separators=(",", ":")) + "\n"
+        with idx.open("a", encoding="utf-8") as fh:
+            fh.write(line)
+        try:
+            os.chmod(idx, 0o640)
+        except OSError:
+            pass
+
+    def save(self, data: bytes, meta: dict[str, Any] | None = None) -> tuple[str, bool, str]:
         sha = hashlib.sha256(data).hexdigest()
         if not data:
             return sha, False, "empty"
@@ -305,6 +328,8 @@ class QuarantineStore:
             self.root.mkdir(parents=True, exist_ok=True)
             dest = self.root / sha
             if dest.exists():
+                if meta is not None:
+                    self._append_index_locked(sha, len(data), "already_stored", meta)
                 return sha, True, "already_stored"
             if self._current_size() + len(data) > self.max_total_bytes:
                 return sha, False, "quarantine_full"
@@ -314,6 +339,8 @@ class QuarantineStore:
                     fh.write(data)
                 os.chmod(tmp, 0o400)
                 tmp.replace(dest)
+                if meta is not None:
+                    self._append_index_locked(sha, len(data), "stored", meta)
                 return sha, True, "stored"
             finally:
                 if tmp.exists():
@@ -324,56 +351,89 @@ class QuarantineStore:
 
 
 class QuotaGuard:
-    """Thread-safe hourly request + daily byte circuit breaker."""
+    """Thread-safe decoupled HTTP/HTTPS + per-domain DNS + daily byte circuit breaker."""
 
     def __init__(self, cfg: ProxyConfig) -> None:
         self.cfg = cfg
         self._lock = threading.Lock()
-        self._req_times: collections.deque[float] = collections.deque()
+        self._http_req_times: collections.deque[float] = collections.deque()
+        self._https_req_times: collections.deque[float] = collections.deque()
+        self._https_dst_times: dict[str, collections.deque[float]] = collections.defaultdict(collections.deque)
         self._dns_times: collections.deque[float] = collections.deque()
+        self._dns_domain_times: dict[str, collections.deque[float]] = collections.defaultdict(collections.deque)
         self._day_key: str = self._utc_day()
         self._day_bytes: int = 0
-        self._tripped_reason: str = ""
+        self._tripped_reasons: set[str] = set()
 
     @staticmethod
     def _utc_day() -> str:
         return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+    @staticmethod
+    def _prune_deque(dq: collections.deque[float], now: float) -> None:
+        while dq and now - dq[0] > 3600.0:
+            dq.popleft()
 
     def _roll_day_locked(self) -> None:
         today = self._utc_day()
         if today != self._day_key:
             self._day_key = today
             self._day_bytes = 0
-            if self._tripped_reason == "daily_bytes_exceeded":
-                self._tripped_reason = ""
+            self._tripped_reasons.discard("daily_bytes_exceeded")
 
-    def allow_request(self) -> tuple[bool, str, bool]:
-        """Return (allowed, reason, newly_tripped)."""
+    def allow_request(self, proto: str = "http", dst_key: str = "") -> tuple[bool, str, bool]:
+        """Return (allowed, reason, newly_tripped). HTTP and HTTPS quotas are decoupled."""
         now = time.monotonic()
         with self._lock:
             self._roll_day_locked()
-            while self._req_times and now - self._req_times[0] > 3600.0:
-                self._req_times.popleft()
             if self._day_bytes >= self.cfg.max_bytes_per_day:
-                newly = self._tripped_reason != "daily_bytes_exceeded"
-                self._tripped_reason = "daily_bytes_exceeded"
+                newly = "daily_bytes_exceeded" not in self._tripped_reasons
+                self._tripped_reasons.add("daily_bytes_exceeded")
                 return False, "daily_bytes_exceeded", newly
-            if len(self._req_times) >= self.cfg.max_req_per_hour:
-                newly = self._tripped_reason != "hourly_requests_exceeded"
-                self._tripped_reason = "hourly_requests_exceeded"
+
+            if proto == "https":
+                if dst_key and self.cfg.max_https_per_dst_hour > 0:
+                    dst_dq = self._https_dst_times[dst_key]
+                    self._prune_deque(dst_dq, now)
+                    if len(dst_dq) >= self.cfg.max_https_per_dst_hour:
+                        return False, "hourly_dst_requests_exceeded", False
+                self._prune_deque(self._https_req_times, now)
+                if len(self._https_req_times) >= self.cfg.max_https_req_per_hour:
+                    newly = "hourly_https_requests_exceeded" not in self._tripped_reasons
+                    self._tripped_reasons.add("hourly_https_requests_exceeded")
+                    return False, "hourly_https_requests_exceeded", newly
+                self._tripped_reasons.discard("hourly_https_requests_exceeded")
+                self._https_req_times.append(now)
+                if dst_key:
+                    self._https_dst_times[dst_key].append(now)
+                return True, "", False
+
+            self._prune_deque(self._http_req_times, now)
+            if len(self._http_req_times) >= self.cfg.max_req_per_hour:
+                newly = "hourly_requests_exceeded" not in self._tripped_reasons
+                self._tripped_reasons.add("hourly_requests_exceeded")
                 return False, "hourly_requests_exceeded", newly
-            self._req_times.append(now)
+            self._tripped_reasons.discard("hourly_requests_exceeded")
+            self._http_req_times.append(now)
             return True, "", False
 
-    def allow_dns(self) -> bool:
+    def allow_dns(self, qname: str = "") -> tuple[bool, str]:
+        """Return (allowed, block_reason). Per-domain cap prevents one noisy domain from starving others."""
         now = time.monotonic()
+        dom = qname.strip().lower().rstrip(".")
         with self._lock:
-            while self._dns_times and now - self._dns_times[0] > 3600.0:
-                self._dns_times.popleft()
+            if dom and self.cfg.max_dns_per_domain_hour > 0:
+                dom_dq = self._dns_domain_times[dom]
+                self._prune_deque(dom_dq, now)
+                if len(dom_dq) >= self.cfg.max_dns_per_domain_hour:
+                    return False, "hourly_domain_dns_exceeded"
+            self._prune_deque(self._dns_times, now)
             if len(self._dns_times) >= self.cfg.max_dns_per_hour:
-                return False
+                return False, "hourly_dns_exceeded"
             self._dns_times.append(now)
-            return True
+            if dom:
+                self._dns_domain_times[dom].append(now)
+            return True, ""
 
     def add_bytes(self, nbytes: int) -> tuple[bool, bool]:
         """Record downloaded bytes. Return (still_under_limit, newly_tripped)."""
@@ -381,8 +441,8 @@ class QuotaGuard:
             self._roll_day_locked()
             self._day_bytes += max(0, nbytes)
             if self._day_bytes >= self.cfg.max_bytes_per_day:
-                newly = self._tripped_reason != "daily_bytes_exceeded"
-                self._tripped_reason = "daily_bytes_exceeded"
+                newly = "daily_bytes_exceeded" not in self._tripped_reasons
+                self._tripped_reasons.add("daily_bytes_exceeded")
                 return False, newly
             return True, False
 
@@ -451,11 +511,11 @@ class ControlledHttpHandler(socketserver.StreamRequestHandler):
             return
         try:
             req_line = req_line_b.decode("iso-8859-1").strip()
-            method, target, _proto = req_line.split(" ", 2)
+            raw_method, target, _proto = req_line.split(" ", 2)
         except ValueError:
             self._send_error(400, "Bad Request", "malformed request")
             return
-        method = method.upper()
+        method = raw_method.upper()
 
         headers: list[tuple[str, str]] = []
         host_hdr = ""
@@ -542,7 +602,7 @@ class ControlledHttpHandler(socketserver.StreamRequestHandler):
                 "srcip": srcip,
                 "dstip": dst_ip,
                 "dstport": dst_port,
-                "method": method,
+                "method": raw_method[:512],
                 "host": host_hdr[:256],
                 "url": full_url,
                 "ua": ua,
@@ -550,7 +610,9 @@ class ControlledHttpHandler(socketserver.StreamRequestHandler):
             self._send_error(403, "Forbidden", "method not allowed")
             return
 
-        allowed, trip_reason, newly_tripped = srv.quota.allow_request()
+        allowed, trip_reason, newly_tripped = srv.quota.allow_request(
+            proto="http", dst_key=f"{dst_ip}:{dst_port}"
+        )
         if not allowed:
             srv.logger.write({
                 "event_type": "circuit_breaker_tripped" if newly_tripped else "proxy_blocked",
@@ -645,8 +707,21 @@ class ControlledHttpHandler(socketserver.StreamRequestHandler):
                     "bytes": len(body),
                 })
 
-            sha, q_ok, q_state = srv.quarantine.save(body)
             magic = detect_magic(body)
+            sha, q_ok, q_state = srv.quarantine.save(
+                body,
+                meta={
+                    "srcip": srcip,
+                    "dstip": dst_ip,
+                    "dstport": dst_port,
+                    "method": method,
+                    "host": host_hdr[:256],
+                    "url": full_url,
+                    "ua": ua,
+                    "status": resp.status,
+                    "magic": magic,
+                },
+            )
             srv.logger.write({
                 "event_type": "http_download" if (resp.status < 400 and len(body) > 0) else "http_request",
                 "protocol": "tcp",
@@ -747,7 +822,9 @@ class ControlledHttpsHandler(socketserver.BaseRequestHandler):
             })
             return
 
-        allowed, trip_reason, newly_tripped = srv.quota.allow_request()
+        allowed, trip_reason, newly_tripped = srv.quota.allow_request(
+            proto="https", dst_key=f"{dst_ip}:{dst_port}"
+        )
         if not allowed:
             srv.logger.write({
                 "event_type": "circuit_breaker_tripped" if newly_tripped else "proxy_blocked",
@@ -874,10 +951,11 @@ class ControlledDnsHandler(socketserver.BaseRequestHandler):
         srcip = self.client_address[0]
         qname, qtype = parse_dns_question(query)
 
-        if not srv.quota.allow_dns():
+        dns_ok, dns_reason = srv.quota.allow_dns(qname)
+        if not dns_ok:
             srv.logger.write({
                 "event_type": "proxy_blocked",
-                "reason": "hourly_dns_exceeded",
+                "reason": dns_reason,
                 "protocol": "udp",
                 "srcip": srcip,
                 "dstip": cfg.dns_upstream,

@@ -320,6 +320,79 @@ class TestProxyIntegration(unittest.TestCase):
             up_tls.shutdown()
             up_tls.server_close()
 
+    def test_quarantine_index_and_raw_case_method_not_allowed(self) -> None:
+        log_path = self.tmp / "egress_case.jsonl"
+        q_dir = self.tmp / "q_case"
+        cfg = proxy.ProxyConfig(
+            bind_host="127.0.0.1",
+            http_port=0,
+            log_path=log_path,
+            quarantine_dir=q_dir,
+            rate_bytes_per_sec=0,
+            allow_explicit_proxy_target=True,
+            allow_private_targets_for_test=True,
+        )
+        srv = proxy.ControlledHttpServer(
+            ("127.0.0.1", 0), cfg, proxy.JsonLogger(log_path),
+            proxy.QuotaGuard(cfg), proxy.QuarantineStore(q_dir, cfg.quarantine_max_bytes),
+        )
+        p_port = srv.server_address[1]
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            # 1. GET stage2.sh writes sample + index.jsonl metadata
+            c = http.client.HTTPConnection("127.0.0.1", p_port, timeout=5)
+            c.request("GET", f"http://127.0.0.1:{self.up_port}/stage2.sh", headers={"User-Agent": "wget/1.21"})
+            r = c.getresponse()
+            body = r.read()
+            c.close()
+            self.assertEqual(r.status, 200)
+            idx_path = q_dir / "index.jsonl"
+            self.assertTrue(idx_path.is_file())
+            idx_rows = [json.loads(l) for l in idx_path.read_text().splitlines() if l.strip()]
+            self.assertEqual(len(idx_rows), 1)
+            self.assertEqual(idx_rows[0]["sha256"], hashlib.sha256(body).hexdigest())
+            self.assertEqual(idx_rows[0]["magic"], "script")
+            self.assertEqual(idx_rows[0]["ua"], "wget/1.21")
+
+            # 2. Non-HTTP Stratum-like line preserves original mixed case in method_not_allowed log
+            mixed = '{"login":"84EfCFBMbnRRAUqJ"}'
+            with socket.create_connection(("127.0.0.1", p_port), timeout=5) as s:
+                s.sendall(f"{mixed} http://127.0.0.1:{self.up_port}/ HTTP/1.1\r\nHost: x\r\n\r\n".encode())
+                resp = s.recv(1024)
+            self.assertIn(b"403 Forbidden", resp)
+            logs = self._read_logs(log_path)
+            self.assertEqual(logs[-1]["reason"], "method_not_allowed")
+            self.assertEqual(logs[-1]["method"], mixed)
+        finally:
+            srv.shutdown()
+            srv.server_close()
+
+    def test_decoupled_http_https_and_per_domain_dns_quotas(self) -> None:
+        cfg = proxy.ProxyConfig(
+            max_req_per_hour=2,
+            max_https_req_per_hour=3,
+            max_https_per_dst_hour=2,
+            max_dns_per_hour=5,
+            max_dns_per_domain_hour=2,
+        )
+        q = proxy.QuotaGuard(cfg)
+        # Exhaust one HTTPS pool destination (2/2) -> 3rd blocked by per-dst cap
+        self.assertEqual(q.allow_request("https", "107.167.83.34:443"), (True, "", False))
+        self.assertEqual(q.allow_request("https", "107.167.83.34:443"), (True, "", False))
+        self.assertEqual(q.allow_request("https", "107.167.83.34:443"), (False, "hourly_dst_requests_exceeded", False))
+        # A different HTTPS destination still gets the remaining HTTPS slot (3/3), then global HTTPS trips
+        self.assertEqual(q.allow_request("https", "216.239.32.174:443"), (True, "", False))
+        self.assertEqual(q.allow_request("https", "216.239.34.174:443"), (False, "hourly_https_requests_exceeded", True))
+        # HTTP GET quota is completely unaffected by HTTPS saturation
+        self.assertEqual(q.allow_request("http", "198.51.100.10:80"), (True, "", False))
+        self.assertEqual(q.allow_request("http", "198.51.100.10:80"), (True, "", False))
+        self.assertEqual(q.allow_request("http", "198.51.100.10:80"), (False, "hourly_requests_exceeded", True))
+        # Exhausting one noisy DNS domain does not starve a new domain
+        self.assertEqual(q.allow_dns("pool.supportxmr.com"), (True, ""))
+        self.assertEqual(q.allow_dns("pool.supportxmr.com"), (True, ""))
+        self.assertEqual(q.allow_dns("pool.supportxmr.com"), (False, "hourly_domain_dns_exceeded"))
+        self.assertEqual(q.allow_dns("stage2.attacker.example"), (True, ""))
+
 
 if __name__ == "__main__":
     unittest.main()
