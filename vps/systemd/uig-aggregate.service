@@ -18,11 +18,6 @@ ExecStart=/usr/bin/python3 /opt/uig-honeypot/aggregate.py \
 # partials in data/state keep the history.
 ExecStartPost=/usr/bin/find data/var/log/cowrie -name 'cowrie.json.*' -mtime +30 -delete
 ExecStartPost=/usr/bin/find data/var/lib/cowrie/tty data/var/lib/cowrie/downloads -type f -mtime +30 -delete
-# Run the uig.me/detections rules on the same logs (best effort, see detect.py).
-ExecStartPost=-/usr/bin/python3 /opt/uig-honeypot/detect.py \
-  --logs data/var/log/cowrie --suricata-logs /var/log/suricata \
-  --out data/detections.json --rules-cache data/state/detections-rules.json \
-  "--redact=${HP_PUBLIC_IP}" "--exclude-ip=${HP_PUBLIC_IP}"
 # Suricata's alerts as network.json, with no IPs; the real sshd's port is left out (see network.py).
 ExecStartPost=-/usr/bin/python3 /opt/uig-honeypot/network.py \
   --suricata-logs /var/log/suricata --cowrie-logs data/var/log/cowrie --out data/network.json \

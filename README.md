@@ -1,4 +1,4 @@
-# uig-honeypot
+# honeypot
 
 A [Cowrie](https://github.com/cowrie/cowrie) SSH/Telnet honeypot on a small VPS, with a public page at
 **https://uig.me/honeypot** that shows attacks live on a world map (a few minutes behind) or replays the last hour, plus
@@ -19,24 +19,20 @@ VPS (Debian 13)
      enrich.py    → AbuseIPDB lookups of new source IPs (check only, never reports; cache stays private)
      aggregate.py → stats.json + recent.json (GeoIP: country/city/coords, never IPs)
                     ATT&CK tags from ttp_rules.json; weekly.py → reports/YYYY-Www.json per finished week
-     detect.py    → detections.json: where the uig.me/detections Sigma rules fired in the last 30 days,
-                    on Cowrie's logs and Suricata's alerts (rules from uig.me/detections/rules.json, run
-                    by a copy of its evaluator, sigma_eval.py)
      network.py   → network.json: Suricata alerts of the last 30 days (ports, signatures, CVEs,
                     countries, overlap with Cowrie), counts only
      publish.sh   → force-push one commit to the uig-honeypot-data repo (deploy key, that repo only)
 GitHub
 ├─ uig-honeypot-data: the JSON files, replaced every minute (recent.json) and hourly (the rest)
-└─ uig-honeypot Pages: site/ (static; reads the JSON from the data repo; notes/ holds weekly notes)
+└─ honeypot Pages: site/ (static; reads the JSON from the data repo; notes/ holds weekly notes)
 Mac
 ├─ ./hp: setup, deploy, status, fetch (local preview), pull (raw logs → logs/, private), demo
 ├─ siem/: local Splunk with the honeypot app: ATT&CK macro, IP reputation lookup, 7 detections, dashboard
-└─ siem-wazuh/: local Wazuh on the pseudonymized copy (logs-demo/), for uig.me/investigations
+└─ siem-wazuh/: local Wazuh on the pseudonymized copy (logs-demo/)
 ```
 
-Honeypot #2, a real Debian server with a bait account and a Wazuh gateway, is separate from the Cowrie setup
-above. Its Wazuh rules and how each was verified are in [`hp2/`](hp2/README.md), and its first intrusion is
-written up as [INC-001](https://uig.me/writing/inc-001/).
+Honeypot #2, a separate Debian server with a Wazuh gateway and controlled egress proxy, lives outside the Cowrie setup
+above. Its Wazuh rules, experiments and verification notes are in [`hp2/`](hp2/README.md).
 
 ## Setup
 
@@ -114,11 +110,8 @@ signature, category, severity, ET's signature severity, CVE and the rule's ATT&C
 and truncates `eve.json` in place, so the shipper keeps a hash of the file's first bytes and finishes
 the rotated copy (`eve.json.1.gz`) when they change. Its settings (`HP_AZ_*`) go from `.env.local` to `/opt/uig-honeypot/.env` (mode 600).
 
-The analytics rules come from [uig-detections](https://github.com/estul-lachin/uig-detections): the same
-Sigma rules as uig.me/detections, converted to KQL, checked in Sentinel against test events and deployed
-as scheduled rules whose alerts become one incident per source IP. The workspace has a 0.1 GB daily cap and the
-subscription a CAD 5 monthly budget alert; the honeypot sends a few MB a day. SOAR playbooks in
-uig-detections (`soar/`) enrich, triage and escalate the incidents.
+Scheduled KQL analytics rules in Sentinel turn alerts into one incident per source IP. The workspace has a
+0.1 GB daily cap and the honeypot sends a few MB a day.
 
 ## Network monitoring (Suricata)
 
@@ -166,8 +159,7 @@ trial; after that the Free license still searches but doesn't run scheduled aler
 
 ## Pseudonymized copy: Splunk, Sentinel and Wazuh on the same rows
 
-[uig.me/investigations](https://uig.me/investigations) shows the same investigations in three SIEMs, and recordings of
-them, without a single real address. `./hp pull` also fetches the Suricata alerts and then runs
+For cross-SIEM practice and demos without exposing real attacker addresses, `./hp pull` also fetches the Suricata alerts and then runs
 `./hp demo`, which writes `logs-demo/` (git-ignored) with `siem/pseudo.py`:
 
 - rows shaped exactly like `Cowrie_CL` and `Suricata_CL` (the shaping code of `vps/sentinel.py`)
@@ -197,7 +189,7 @@ its event time (Wazuh would stamp the replay time), cut to milliseconds, Wazuh's
 ## Link preview
 
 `site/og-image.png` (1200x630, shown by LinkedIn and others) is rendered from `assets/og-image.html` with the same
-headless-Chrome command as in [uig-home](https://github.com/estul-lachin/uig-home#readme).
+headless-Chrome command as in [estul-lachin.github.io](https://github.com/estul-lachin/estul-lachin.github.io#readme).
 
 ## Persona: a believable backup server
 
@@ -231,8 +223,7 @@ hosts, addresses or people. The per-port table on the page is the before/after m
 - **Published data is sanitized.** stats.json has no source IPs, only unique counts. The VPS's own IP
   is replaced with `[honeypot-ip]`. IPs and URLs are defanged (`hxxp[:]//192[.]0[.]2[.]1`),
   control characters are stripped, and strings are capped at 120 characters. Malware is listed by
-  SHA-256 only and is never published as a file. See `tests/test_aggregate.py`. detections.json
-  holds only counts, days and one example command per rule, cleaned the same way (`tests/test_detect.py`).
+  SHA-256 only and is never published as a file. See `tests/test_aggregate.py`.
   network.json holds only counts, ports, ET rule names and countries; it never lists the real sshd's
   port (`tests/test_network.py`).
 - **The VPS can't touch this repo.** Its deploy key writes only to the data repo, so a compromised

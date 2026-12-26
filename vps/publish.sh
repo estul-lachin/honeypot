@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Push stats.json, recent.json, detections.json and network.json to the public data repo (HP_DATA_REPO) as a
+# Push stats.json, recent.json and network.json to the public data repo (HP_DATA_REPO) as a
 # single orphan commit, force-pushed, so the repo never grows. The deploy key
 # on this VPS can write only to that data repo, never to the code repo.
 # Run after every aggregation by uig-aggregate.service (hourly) and by
@@ -34,8 +34,6 @@ mkdir -p "$WORK"
 cd "$WORK"
 git init -q -b main
 cp "$APP/data/stats.json" "$APP/data/recent.json" .
-# Rule hits for uig.me/detections (see detect.py); skipped if that run failed.
-[ ! -f "$APP/data/detections.json" ] || cp "$APP/data/detections.json" .
 # Suricata alert summary (see network.py); skipped if that run failed.
 [ ! -f "$APP/data/network.json" ] || cp "$APP/data/network.json" .
 # Weekly reports (see weekly.py): small, written once per finished week.
@@ -47,11 +45,10 @@ cat >README.md <<'EOF'
 # uig-honeypot-data
 
 Aggregated, privacy-safe output of the honeypot described in
-https://github.com/estul-lachin/uig-honeypot, read by https://uig.me/honeypot.
+https://github.com/estul-lachin/honeypot, read by https://uig.me/honeypot/.
 Replaced every minute by a single force-pushed commit. No IP addresses.
 recent.json (the last hour of events) is rebuilt every minute; the other files every hour.
 reports/ holds one file per finished ISO week (UTC) and an index.json.
-detections.json counts where the https://uig.me/detections rules fired in the last 30 days.
 network.json summarizes the Suricata IDS alerts of the last 30 days (counts only).
 IP geolocation by DB-IP (https://db-ip.com), CC BY 4.0.
 EOF
